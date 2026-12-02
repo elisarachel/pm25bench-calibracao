@@ -41,8 +41,8 @@ class DOM:
 
     Limitação: com o contrato atual (``n_context = 7``), a janela tem no máximo 6 pares,
     menos da metade dos 14 dias usados no sistema operacional (``CALIB_NDAYS=14``). Com
-    tão poucos pontos a inclinação ``b`` é instável. Usar 14 dias exigiria
-    ``n_context = 15``, uma mudança de contrato do benchmark.
+    tão poucos pontos a inclinação ``b`` é instável. Para 14 dias, use ``n_context = 15``
+    na config (o campo é da config, o código do benchmark não muda) e ``janela=14``.
 
     Com ``entrada="reanalise"`` (padrão), como não existe previsão da reanálise para t+k no
     contrato padrão, o mesmo valor (a calibração do dia t) é devolvido para todos os leads.
@@ -62,19 +62,36 @@ class DOM:
         Variância amostral mínima da variável explicativa na janela para ajustar a reta.
     entrada : {"reanalise", "previsao"}
         Variável calibrada: a reanálise do SISAM ou a previsão do CAMS.
+    janela : int ou None
+        Número de dias antes de t usados no ajuste (os últimos ``janela`` dias do
+        contexto). ``None`` usa o contexto inteiro (``n_context - 1`` dias). Com um valor,
+        o nome do modelo ganha o sufixo ``_<janela>d``, para comparar janelas na mesma
+        rodada; precisa de ``n_context >= janela + 1``.
     """
 
     # declarado na classe para cumprir o protocolo Forecaster; o valor é definido no __init__
     name: str
 
     def __init__(
-        self, min_pares: int = 3, var_min: float = 1e-6, entrada: str = "reanalise"
+        self,
+        min_pares: int = 3,
+        var_min: float = 1e-6,
+        entrada: str = "reanalise",
+        janela: int | None = None,
     ) -> None:
         # só duas entradas são aceitas; qualquer outra é erro de configuração
         if entrada not in ENTRADAS:
             raise ValueError(f"entrada deve ser 'reanalise' ou 'previsao', não {entrada!r}")
+        # a janela precisa ter ao menos min_pares dias para a reta ser estimável
+        if janela is not None and janela < min_pares:
+            raise ValueError(f"janela ({janela}) menor que min_pares ({min_pares})")
         # nome distinto por entrada para o runner não misturar os resultados
         self.name = "dom" if entrada == "reanalise" else "dom_previsao"
+        # com janela explícita, o nome ganha o número de dias (ex.: dom_previsao_14d)
+        if janela is not None:
+            self.name += f"_{janela}d"
+        # guarda a janela (None = contexto inteiro)
+        self.janela = janela
         # guarda a entrada escolhida
         self.entrada = entrada
         # coluna explicativa na janela: reanálise do dia ou previsão de lead 0 do dia
@@ -115,7 +132,19 @@ class DOM:
             # a reanálise do dia t, repetida para todos os leads
             x_t = np.full(len(leads), float(context["rea_pm2_5"].iloc[-1]))
         # janela de treino: todas as linhas menos a última (a obs de t nunca é lida)
-        janela = context[[self._x, TARGET]].iloc[:-1].dropna()
+        janela = context[[self._x, TARGET]].iloc[:-1]
+        # com janela explícita, fica só com os últimos `janela` dias antes de t
+        if self.janela is not None:
+            # confere que o contexto tem dias suficientes (senão a janela seria menor)
+            if len(janela) < self.janela:
+                raise ValueError(
+                    f"{self.name}: o contexto tem {len(janela)} dias antes de t; "
+                    f"a janela pede {self.janela} (use n_context >= {self.janela + 1})"
+                )
+            # últimos `janela` dias
+            janela = janela.iloc[-self.janela :]
+        # descarta os dias sem observação ou sem variável explicativa
+        janela = janela.dropna()
         # variável explicativa na janela
         x = janela[self._x].to_numpy(dtype="float64")
         # observação na janela (variável resposta)
@@ -136,6 +165,8 @@ class DOM:
 class DOMPrevisao(DOM):
     """``DOM(entrada="previsao")``, registrado como ``dom_previsao``."""
 
-    def __init__(self, min_pares: int = 3, var_min: float = 1e-6) -> None:
+    def __init__(
+        self, min_pares: int = 3, var_min: float = 1e-6, janela: int | None = None
+    ) -> None:
         # mesma classe, com a previsão do CAMS como entrada
-        super().__init__(min_pares=min_pares, var_min=var_min, entrada="previsao")
+        super().__init__(min_pares=min_pares, var_min=var_min, entrada="previsao", janela=janela)

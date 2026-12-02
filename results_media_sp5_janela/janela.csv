@@ -1,0 +1,25 @@
+comparacao,modelo,referencia,metrica,lead,n,dif,ic_lo,ic_hi,significativa
+regressão móvel: 14 − 6 dias,dom_previsao_14d,dom_previsao_6d,MAE,0,583,-0.475,-0.779,-0.179,True
+regressão móvel: 14 − 6 dias,dom_previsao_14d,dom_previsao_6d,MAE,1,583,-0.928,-1.488,-0.477,True
+regressão móvel: 14 − 6 dias,dom_previsao_14d,dom_previsao_6d,MAE,2,583,-1.149,-1.954,-0.561,True
+regressão móvel: 14 − 6 dias,dom_previsao_14d,dom_previsao_6d,MAE,3,583,-1.059,-1.949,-0.446,True
+regressão móvel: 14 − 6 dias,dom_previsao_14d,dom_previsao_6d,RMSE,0,583,-1.612,-3.118,-0.421,True
+regressão móvel: 14 − 6 dias,dom_previsao_14d,dom_previsao_6d,RMSE,1,583,-2.469,-4.09,-0.896,True
+regressão móvel: 14 − 6 dias,dom_previsao_14d,dom_previsao_6d,RMSE,2,583,-3.14,-5.558,-0.852,True
+regressão móvel: 14 − 6 dias,dom_previsao_14d,dom_previsao_6d,RMSE,3,583,-3.859,-7.046,-0.679,True
+regressão móvel 14 d − regressão linear,dom_previsao_14d,linear_previsao,MAE,0,583,0.498,0.18,0.913,True
+regressão móvel 14 d − regressão linear,dom_previsao_14d,linear_previsao,MAE,1,583,-0.037,-0.362,0.327,False
+regressão móvel 14 d − regressão linear,dom_previsao_14d,linear_previsao,MAE,2,583,-0.195,-0.502,0.171,False
+regressão móvel 14 d − regressão linear,dom_previsao_14d,linear_previsao,MAE,3,583,-0.147,-0.519,0.263,False
+regressão móvel 14 d − regressão linear,dom_previsao_14d,linear_previsao,RMSE,0,583,1.171,0.439,1.979,True
+regressão móvel 14 d − regressão linear,dom_previsao_14d,linear_previsao,RMSE,1,583,0.5,-0.15,1.197,False
+regressão móvel 14 d − regressão linear,dom_previsao_14d,linear_previsao,RMSE,2,583,0.33,-0.207,0.918,False
+regressão móvel 14 d − regressão linear,dom_previsao_14d,linear_previsao,RMSE,3,583,0.406,-0.236,1.106,False
+regressão móvel 14 d − LightGBM,dom_previsao_14d,gbm_previsao,MAE,0,583,0.435,0.083,0.848,True
+regressão móvel 14 d − LightGBM,dom_previsao_14d,gbm_previsao,MAE,1,583,0.213,-0.109,0.588,False
+regressão móvel 14 d − LightGBM,dom_previsao_14d,gbm_previsao,MAE,2,583,0.118,-0.216,0.554,False
+regressão móvel 14 d − LightGBM,dom_previsao_14d,gbm_previsao,MAE,3,583,0.098,-0.303,0.602,False
+regressão móvel 14 d − LightGBM,dom_previsao_14d,gbm_previsao,RMSE,0,583,0.555,-0.207,1.334,False
+regressão móvel 14 d − LightGBM,dom_previsao_14d,gbm_previsao,RMSE,1,583,0.632,-0.088,1.391,False
+regressão móvel 14 d − LightGBM,dom_previsao_14d,gbm_previsao,RMSE,2,583,0.542,-0.124,1.435,False
+regressão móvel 14 d − LightGBM,dom_previsao_14d,gbm_previsao,RMSE,3,583,0.38,-0.352,1.548,False

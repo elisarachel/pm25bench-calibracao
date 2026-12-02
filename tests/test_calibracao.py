@@ -143,6 +143,34 @@ def test_dom_usa_reserva(dados: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame])
     np.testing.assert_allclose(pred, escala * rea[-1], rtol=1e-12)
 
 
+def test_dom_janela_usa_so_os_ultimos_dias(
+    dados: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame],
+) -> None:
+    """Com janela=4, só os 4 dias antes de t entram no ajuste; os anteriores são ignorados."""
+    # reanálise variando; o último valor (t) é o calibrado
+    rea = [10.0, 14.0, 9.0, 20.0, 16.0, 12.0, 18.0]
+    # os 2 primeiros dias fora da reta (seriam ruído se entrassem), os 4 últimos na reta
+    obs = [100.0, 0.0] + [2 + 1.5 * r for r in rea[2:-1]]
+    # janela de 4 dias
+    model = DOM(janela=4)
+    # define a escala de reserva
+    model.fit(dados[0])
+    # a reta dos 4 últimos dias é recuperada exatamente
+    np.testing.assert_allclose(model.predict(_contexto(rea, obs), LEADS), 2 + 1.5 * rea[-1])
+    # o nome ganha o sufixo da janela
+    assert model.name == "dom_4d"
+    # janela maior que o contexto (6 dias antes de t) é erro, não encolhe em silêncio
+    grande = DOM(janela=10)
+    # ajusta para chegar até o predict
+    grande.fit(dados[0])
+    # o erro cita o n_context necessário
+    with pytest.raises(ValueError, match="n_context"):
+        grande.predict(_contexto(rea, obs), LEADS)
+    # janela menor que min_pares é erro de configuração
+    with pytest.raises(ValueError, match="min_pares"):
+        DOM(janela=2)
+
+
 def test_dom_exige_fit() -> None:
     """predict antes de fit levanta RuntimeError, como nos baselines."""
     # contexto qualquer
@@ -343,6 +371,41 @@ def modelos_previsao(
         m.fit(train, val)
     # devolve os modelos prontos
     return modelos
+
+
+@pytest.mark.parametrize("nome", ["gbm_previsao", "linear_previsao"])
+def test_ablacao_retira_o_grupo(
+    nome: str,
+    dados_fc: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame],
+    amostras_teste: list[Sample],
+) -> None:
+    """Com sem='sazonal', o modelo perde as 2 variáveis sazonais e ganha o sufixo no nome."""
+    # separa treino e validação
+    train, val, teste = dados_fc
+    # modelo sem o grupo sazonal, carregado pelo registro
+    kwargs = {**GBM_RAPIDO, "sem": "sazonal"} if nome.startswith("gbm") else {"sem": "sazonal"}
+    # carrega pelo entry point
+    m = load_model(nome, **kwargs)
+    # nome com o sufixo da ablação
+    assert m.name == f"{nome}_sem_sazonal"
+    # ajusta normalmente
+    m.fit(train, val)
+    # uma amostra de teste com as colunas de previsão
+    s = next(make_samples(teste, 7, LEADS))
+    # previsão finita, um valor por lead
+    pred = m.predict(s.context, LEADS)
+    # formato e valores válidos
+    assert pred.shape == (len(LEADS),) and np.isfinite(pred).all()
+    # o número de variáveis usadas caiu de 6 para 4
+    if nome.startswith("gbm"):
+        # nomes das variáveis do LightGBM
+        assert m._nomes == ["fc_pm2_5_alvo", "erro_recente_fc", "obs_t-1", "obs_media_contexto"]
+    else:
+        # um coeficiente por variável mais o intercepto
+        assert len(m._coef[0]) == 4 + 1
+    # grupo inexistente é erro de configuração
+    with pytest.raises(ValueError, match="sem deve ser"):
+        load_model(nome, sem="vento")
 
 
 def test_previsao_cumpre_o_protocolo(

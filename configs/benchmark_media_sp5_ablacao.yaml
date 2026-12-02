@@ -1,0 +1,61 @@
+# Ablação das variáveis da regressão linear e do LightGBM com a PREVISÃO do CAMS, para a
+# média das 5 estações, com os mesmos dados, divisão e amostras do experimento principal.
+# Cada variante retira um grupo de variáveis (sem=...):
+#   cams    previsão do CAMS para o dia alvo
+#   erro    erro recente da previsão (obs − CAMS nos dias antes de t)
+#   ontem   observação de t-1
+#   media   média das observações do contexto
+#   sazonal seno e cosseno do dia do ano
+# Rodar com:
+#   ../Benchmark/.venv/bin/python scripts/rodar_media.py configs/benchmark_media_sp5_ablacao.yaml
+data:
+  # pasta local: reanálise SISAM 2010-2024 do repositório do Ryan (idêntica ao download
+  # oficial) + 2025 (arquivo do SISAM); observações do clone de benchmark_pm2_5
+  source: local
+  sisam_dir: ../dados_benchmark/sisam
+  cetesb_dir: ../benchmark_pm2_5/data
+  cams_forecast_dir: ../benchmark_cams_forecast/data
+  station: 73          # ignorado pelo rodar_media.py (a observação é a média das estações)
+  min_hours: 18        # horas válidas mínimas para a média diária
+  # divisão definida pelo grupo: treino 2011-2021, validação 2022, teste 2023-2025
+  # (o contrato v0.1 do benchmark usa 2011-2019 / 2020-2021 / 2022-2024; os resultados
+  # desta config não se comparam com o leaderboard oficial)
+  train_end: 2021-12-31
+  val_end: 2022-12-31  # teste: a partir de 2023-01-08 (até onde houver reanálise)
+  gap_days: 7
+
+models:
+  # referência
+  - name: persistence
+  # linear_previsao: completo e sem cada grupo
+  - name: linear_previsao
+  - name: linear_previsao   # aparece como linear_previsao_sem_cams
+    kwargs: {sem: cams}
+  - name: linear_previsao   # aparece como linear_previsao_sem_erro
+    kwargs: {sem: erro}
+  - name: linear_previsao   # aparece como linear_previsao_sem_ontem
+    kwargs: {sem: ontem}
+  - name: linear_previsao   # aparece como linear_previsao_sem_media
+    kwargs: {sem: media}
+  - name: linear_previsao   # aparece como linear_previsao_sem_sazonal
+    kwargs: {sem: sazonal}
+  # gbm_previsao: completo e sem cada grupo
+  - name: gbm_previsao
+  - name: gbm_previsao   # aparece como gbm_previsao_sem_cams
+    kwargs: {sem: cams}
+  - name: gbm_previsao   # aparece como gbm_previsao_sem_erro
+    kwargs: {sem: erro}
+  - name: gbm_previsao   # aparece como gbm_previsao_sem_ontem
+    kwargs: {sem: ontem}
+  - name: gbm_previsao   # aparece como gbm_previsao_sem_media
+    kwargs: {sem: media}
+  - name: gbm_previsao   # aparece como gbm_previsao_sem_sazonal
+    kwargs: {sem: sazonal}
+
+n_context: 7           # dias de contexto (t-6 ... t)
+leads: [0, 1, 2, 3]    # 0 = o próprio dia t
+thresholds: [15, 25, 50]
+block_days: 7
+n_boot: 1000
+seed: 42
+output_dir: results_media_sp5_ablacao

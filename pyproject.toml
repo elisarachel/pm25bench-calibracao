@@ -25,7 +25,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = ["pytest>=8"]
-notebook = ["jupyter", "matplotlib"]
+notebook = ["jupyter", "matplotlib", "plotly", "kaleido"]
 
 # O pm25bench não está no PyPI: num `uv sync` feito nesta pasta, usa o clone vizinho.
 [tool.uv.sources]
@@ -37,6 +37,11 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "NPY", "SIM"]
+
+# as figuras têm títulos, subtítulos e textos de hover longos, que não vale quebrar
+[tool.ruff.lint.per-file-ignores]
+"scripts/figuras.py" = ["E501"]
+"scripts/sensibilidade.py" = ["E501"]
 
 [tool.mypy]
 strict = true

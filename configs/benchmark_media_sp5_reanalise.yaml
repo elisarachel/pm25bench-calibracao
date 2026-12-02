@@ -1,0 +1,43 @@
+# Comparação reanálise × previsão para a MÉDIA das mesmas 5 estações do experimento
+# principal (98, 270, 73, 95, 83; mínimo de 4 válidas por hora), nos mesmos dias de teste.
+# Rodar com:
+#   ../Benchmark/.venv/bin/python scripts/rodar_media.py configs/benchmark_media_sp5_reanalise.yaml
+#
+# Os modelos de reanálise (reanalysis_raw, linear_regression, dom) usam a reanálise do
+# próprio dia t, que não existe no momento real da emissão da previsão: eles medem quão
+# bem a reanálise calibrada reproduz o dia (como o DOM operacional do SISAM), e não são
+# previsões. Servem de referência para os modelos de previsão, rodados aqui juntos para
+# usar exatamente as mesmas amostras e o mesmo bootstrap.
+data:
+  # mesmas fontes do experimento principal
+  source: local
+  sisam_dir: ../dados_benchmark/sisam
+  cetesb_dir: ../benchmark_pm2_5/data
+  cams_forecast_dir: ../benchmark_cams_forecast/data
+  station: 73          # ignorado pelo rodar_media.py (a observação é a média das estações)
+  min_hours: 18        # horas válidas mínimas para a média diária
+  # mesma divisão do grupo: treino 2011-2021, validação 2022, teste 2023-2025
+  train_end: 2021-12-31
+  val_end: 2022-12-31
+  gap_days: 7
+
+models:
+  # referências
+  - name: persistence
+  - name: climatology
+  # trilha da reanálise (como no SISAM)
+  - name: reanalysis_raw
+  - name: linear_regression
+  - name: dom
+  # trilha da previsão (as mesmas do experimento principal)
+  - name: forecast_raw
+  - name: linear_previsao
+  - name: dom_previsao
+
+n_context: 7           # dias de contexto (t-6 ... t)
+leads: [0, 1, 2, 3]    # 0 = o próprio dia t
+thresholds: [15, 25, 50]
+block_days: 7
+n_boot: 1000
+seed: 42
+output_dir: results_media_sp5_reanalise

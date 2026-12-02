@@ -1,0 +1,37 @@
+# Efeito da janela da regressão móvel (DOM) com a PREVISÃO do CAMS, para a média das 5
+# estações: 6 dias (o padrão do experimento principal) × 14 dias (como o SISAM), nas mesmas
+# amostras. n_context = 15 dá os 14 dias; o código do benchmark não muda.
+# Rodar com:
+#   ../Benchmark/.venv/bin/python scripts/rodar_media.py configs/benchmark_media_sp5_janela.yaml
+data:
+  # pasta local: reanálise SISAM 2010-2024 do repositório do Ryan (idêntica ao download
+  # oficial) + 2025 (arquivo do SISAM); observações do clone de benchmark_pm2_5
+  source: local
+  sisam_dir: ../dados_benchmark/sisam
+  cetesb_dir: ../benchmark_pm2_5/data
+  cams_forecast_dir: ../benchmark_cams_forecast/data
+  station: 73          # ignorado pelo rodar_media.py (a observação é a média das estações)
+  min_hours: 18        # horas válidas mínimas para a média diária
+  # divisão definida pelo grupo: treino 2011-2021, validação 2022, teste 2023-2025
+  # (o contrato v0.1 do benchmark usa 2011-2019 / 2020-2021 / 2022-2024; os resultados
+  # desta config não se comparam com o leaderboard oficial)
+  train_end: 2021-12-31
+  val_end: 2022-12-31  # teste: a partir de 2023-01-08 (até onde houver reanálise)
+  gap_days: 7
+
+models:
+  - name: persistence
+  - name: climatology
+  - name: forecast_raw
+  - name: dom_previsao   # aparece como dom_previsao_6d
+    kwargs: {janela: 6}
+  - name: dom_previsao   # aparece como dom_previsao_14d
+    kwargs: {janela: 14}
+
+n_context: 15          # 14 dias antes de t, como o CALIB_NDAYS=14 do SISAM
+leads: [0, 1, 2, 3]    # 0 = o próprio dia t
+thresholds: [15, 25, 50]
+block_days: 7
+n_boot: 1000
+seed: 42
+output_dir: results_media_sp5_janela

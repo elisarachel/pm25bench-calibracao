@@ -8,6 +8,9 @@ import warnings
 # Callable: tipo da função de variáveis; Sequence: tipo da lista de leads
 from collections.abc import Callable, Sequence
 
+# partial: fixa os argumentos da função de variáveis restrita (ablação)
+from functools import partial
+
 # Any: tipo dos argumentos repassados em GBMPrevisao
 from typing import Any
 
@@ -32,6 +35,7 @@ from pm25bench_calibracao.features import (
     features_base,
     features_estendidas,
     features_previsao,
+    indices_sem,
 )
 
 #: Tipo das funções de variáveis: (contexto, lead) -> vetor.
@@ -46,6 +50,14 @@ _VARIANTES: dict[str, tuple[FuncaoVariaveis, list[str]]] = {
     # entradas base mais a previsão do CAMS para o dia alvo (dependem do lead)
     "previsao": (features_previsao, NOMES_PREVISAO),
 }
+
+
+def _restringir(
+    funcao: FuncaoVariaveis, idx: np.ndarray, ctx: pd.DataFrame, lead: int
+) -> np.ndarray:
+    """Aplica ``funcao`` e mantém só as posições ``idx`` (ablação de variáveis)."""
+    # vetor completo, recortado nas posições mantidas
+    return funcao(ctx, lead)[idx]
 
 
 class GBM:
@@ -95,6 +107,9 @@ class GBM:
         Fração das amostras sorteada para cada árvore (1,0 = todas, sem sorteio).
     feature_fraction : float
         Fração das variáveis sorteada para cada árvore (1,0 = todas, sem sorteio).
+    sem : str ou None
+        Ablação (só com ``variaveis="previsao"``): grupo de variáveis retirado, chave de
+        ``GRUPOS_PREVISAO``. O nome ganha o sufixo ``_sem_<grupo>``.
 
     Com ``bagging_fraction`` e ``feature_fraction`` iguais a 1,0 (padrão), o treino não
     sorteia nada e o resultado não depende de ``seed``. Valores menores introduzem
@@ -117,6 +132,7 @@ class GBM:
         early_stopping: int = 100,
         bagging_fraction: float = 1.0,
         feature_fraction: float = 1.0,
+        sem: str | None = None,
     ) -> None:
         # só duas variantes são aceitas; qualquer outra é erro de configuração
         if variaveis not in _VARIANTES:
@@ -133,6 +149,21 @@ class GBM:
         self.variaveis = variaveis
         # função que transforma um contexto em vetor e os nomes das variáveis
         self._features, self._nomes = _VARIANTES[variaveis]
+        # grupo retirado na ablação (None = nenhum)
+        self.sem = sem
+        # ablação: só existe na variante de previsão
+        if sem is not None:
+            # as outras variantes não têm os grupos de GRUPOS_PREVISAO
+            if variaveis != "previsao":
+                raise ValueError("sem só vale para variaveis='previsao'")
+            # posições mantidas (valida o grupo)
+            idx = indices_sem(sem)
+            # função de variáveis restrita às posições mantidas
+            self._features = partial(_restringir, self._features, idx)
+            # nomes das variáveis mantidas
+            self._nomes = [self._nomes[i] for i in idx]
+            # nome com o sufixo da ablação
+            self.name += f"_sem_{sem}"
         # semente de aleatoriedade
         self.seed = seed
         # número máximo de árvores

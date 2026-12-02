@@ -1,0 +1,69 @@
+{
+  "pm25bench_version": "0.1.0",
+  "dataset_hash": "sha256:245663c20e48aaef849ab5dbe331b11aba0500516013f4188428be74b51ab9ee",
+  "station": "média de 5 estações (98, 270, 73, 95, 83), mínimo de 4 por hora",
+  "n_test_samples": 583,
+  "test_period": [
+    "2023-01-08",
+    "2025-12-31"
+  ],
+  "config": {
+    "data": {
+      "source": "local",
+      "sisam_dir": "../dados_benchmark/sisam",
+      "cetesb_dir": "../benchmark_pm2_5/data",
+      "station": 73,
+      "min_hours": 18,
+      "train_end": "2021-12-31",
+      "val_end": "2022-12-31",
+      "gap_days": 7,
+      "cams_forecast_dir": "../benchmark_cams_forecast/data",
+      "synthetic_forecast": false
+    },
+    "models": [
+      {
+        "name": "persistence",
+        "kwargs": {}
+      },
+      {
+        "name": "climatology",
+        "kwargs": {}
+      },
+      {
+        "name": "forecast_raw",
+        "kwargs": {}
+      },
+      {
+        "name": "dom_previsao",
+        "kwargs": {
+          "janela": 6
+        }
+      },
+      {
+        "name": "dom_previsao",
+        "kwargs": {
+          "janela": 14
+        }
+      }
+    ],
+    "n_context": 15,
+    "leads": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "thresholds": [
+      15.0,
+      25.0,
+      50.0
+    ],
+    "block_days": 7,
+    "n_boot": 1000,
+    "seed": 42,
+    "output_dir": "results_media_sp5_janela"
+  },
+  "forecast": true,
+  "python": "3.12.3",
+  "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.39"
+}

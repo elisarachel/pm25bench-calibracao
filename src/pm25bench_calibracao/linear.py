@@ -15,7 +15,7 @@ import pandas as pd
 from pm25bench import make_samples
 
 # variáveis da calibração da previsão e a verificação das colunas
-from pm25bench_calibracao.features import exigir_previsao, features_previsao
+from pm25bench_calibracao.features import exigir_previsao, features_previsao, indices_sem
 
 
 class LinearPrevisao:
@@ -41,14 +41,28 @@ class LinearPrevisao:
         Penalização ridge (0 = mínimos quadrados puros), igual à do benchmark por padrão.
     leads : sequence of int
         Leads para os quais uma regressão é ajustada.
+    sem : str ou None
+        Ablação: grupo de variáveis retirado (chave de ``GRUPOS_PREVISAO``: ``cams``,
+        ``erro``, ``ontem``, ``media`` ou ``sazonal``). O nome ganha o sufixo
+        ``_sem_<grupo>``. ``None`` usa todas as variáveis.
     """
 
-    # nome usado pelo runner para identificar os resultados
-    name = "linear_previsao"
+    # declarado na classe para cumprir o protocolo Forecaster; o valor é definido no __init__
+    name: str
 
     def __init__(
-        self, n_context: int = 7, alpha: float = 1.0, leads: Sequence[int] = (0, 1, 2, 3)
+        self,
+        n_context: int = 7,
+        alpha: float = 1.0,
+        leads: Sequence[int] = (0, 1, 2, 3),
+        sem: str | None = None,
     ) -> None:
+        # posições das variáveis mantidas (valida o grupo)
+        self._idx = indices_sem(sem)
+        # grupo retirado (None = nenhum)
+        self.sem = sem
+        # nome usado pelo runner; a ablação ganha sufixo
+        self.name = "linear_previsao" if sem is None else f"linear_previsao_sem_{sem}"
         # dias de contexto
         self.n_context = n_context
         # penalização ridge
@@ -78,7 +92,7 @@ class LinearPrevisao:
         # um ajuste por lead
         for j, lead in enumerate(self._leads):
             # matriz de variáveis deste lead
-            x = np.stack([features_previsao(s.context, lead) for s in amostras])
+            x = np.stack([features_previsao(s.context, lead)[self._idx] for s in amostras])
             # média de cada variável no treino
             mu = x.mean(axis=0)
             # desvio de cada variável no treino (evita divisão por zero)
@@ -107,8 +121,10 @@ class LinearPrevisao:
         for lead in leads:
             # modelo do lead, ou o do maior lead treinado (como a linear_regression)
             k = lead if lead in self._coef else maior
-            # variáveis do contexto para esse lead, padronizadas com os valores do treino
-            z = np.concatenate([[1.0], (features_previsao(context, k) - self._mu[k]) / self._sd[k]])
+            # variáveis mantidas do contexto para esse lead
+            x = features_previsao(context, k)[self._idx]
+            # padronizadas com os valores do treino, mais o 1 do intercepto
+            z = np.concatenate([[1.0], (x - self._mu[k]) / self._sd[k]])
             # combinação linear, truncada em zero
             saida.append(max(float(z @ self._coef[k]), 0.0))
         # devolve como array 1D de float64

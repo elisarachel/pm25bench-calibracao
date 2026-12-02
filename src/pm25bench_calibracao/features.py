@@ -64,6 +64,46 @@ NOMES_PREVISAO: list[str] = [
 ]
 
 
+#: Grupos de variáveis de ``NOMES_PREVISAO`` que a ablação pode retirar (``sem=<grupo>``).
+GRUPOS_PREVISAO: dict[str, list[str]] = {
+    # previsão do CAMS para o dia alvo
+    "cams": ["fc_pm2_5_alvo"],
+    # erro recente da previsão (obs − CAMS nos dias antes de t)
+    "erro": ["erro_recente_fc"],
+    # observação de ontem
+    "ontem": ["obs_t-1"],
+    # média das observações do contexto
+    "media": ["obs_media_contexto"],
+    # seno e cosseno do dia do ano
+    "sazonal": ["sazonal_sin", "sazonal_cos"],
+}
+
+
+def indices_sem(sem: str | None) -> np.ndarray:
+    """Posições em ``NOMES_PREVISAO`` que ficam quando o grupo ``sem`` é retirado.
+
+    Parameters
+    ----------
+    sem : str ou None
+        Chave de ``GRUPOS_PREVISAO``, ou ``None`` para manter todas as variáveis.
+
+    Returns
+    -------
+    numpy.ndarray
+        Índices inteiros, em ordem, das variáveis mantidas.
+    """
+    # sem ablação: todas as posições
+    if sem is None:
+        return np.arange(len(NOMES_PREVISAO))
+    # grupo desconhecido é erro de configuração
+    if sem not in GRUPOS_PREVISAO:
+        raise ValueError(f"sem deve ser um de {sorted(GRUPOS_PREVISAO)}, não {sem!r}")
+    # nomes retirados
+    fora = set(GRUPOS_PREVISAO[sem])
+    # posições das variáveis que ficam
+    return np.array([i for i, n in enumerate(NOMES_PREVISAO) if n not in fora])
+
+
 def exigir_previsao(context: pd.DataFrame, colunas: list[str], modelo: str) -> None:
     """Levanta ``KeyError`` com mensagem clara se faltar alguma coluna de previsão."""
     # colunas pedidas que não estão no contexto

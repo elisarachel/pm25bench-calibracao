@@ -72,8 +72,9 @@ escala fixo calculado no treino, `Σ obs / Σ rea_pm2_5`.
 de *t*, e a janela do DOM fica com no máximo 6 pares. O sistema operacional usa 14 dias
 (`CALIB_NDAYS=14`). Com 6 pontos a inclinação estimada varia muito de um dia para outro, e
 o resultado do `dom` neste benchmark representa uma versão mais ruidosa do método em
-produção. Avaliar o DOM com 14 dias exigiria `n_context = 15`, uma mudança de contrato que
-precisa ser combinada com o autor do benchmark.
+produção. Para 14 dias, use `n_context: 15` na config (o campo é da config; o código do
+benchmark não muda) e o argumento `janela: 14`, que limita o ajuste aos últimos 14 dias do
+contexto e acrescenta o sufixo `_14d` ao nome. Ver a análise de sensibilidade abaixo.
 
 O DOM devolve o mesmo valor para todos os leads, porque o contrato não traz previsão da
 reanálise para *t*+*k*. Os leads 1 a 3 do `dom` são, portanto, a calibração do dia *t*
@@ -154,13 +155,30 @@ O `pm25bench run` trabalha com uma estação só, então este experimento roda p
 ../Benchmark/.venv/bin/python scripts/figuras.py configs/benchmark_media_sp5_previsao.yaml
 ```
 
-O primeiro grava `results_media_sp5_previsao/`; o segundo, as figuras do relatório em
-`figuras/` (cada uma responde a uma pergunta, listadas no início do script) e as tabelas
-`diferenca_pareada.csv` (bootstrap pareado), `skill.csv` (MSESS contra a climatologia e o
-CAMS bruto, com IC) e `metricas_categoricas.csv` (POD, FAR, CSI, ETS, viés de frequência e
-acurácia nos limiares 15, 25 e 50 µg/m³) em `results_media_sp5_previsao/`. **Todos os resultados juntos**, com as figuras, as tabelas e a interpretação de cada uma,
-estão em `notebooks/resultados.ipynb`. O notebook
+O primeiro grava `results_media_sp5_previsao/`. O segundo grava, na mesma pasta, os dados
+das figuras e as tabelas `diferenca_pareada.csv` (bootstrap pareado), `skill.csv` (MSESS
+contra a climatologia e o CAMS bruto, com IC) e `metricas_categoricas.csv` (POD, FAR, CSI,
+ETS, viés de frequência e acurácia nos limiares 15, 25 e 50 µg/m³), e desenha as 17 figuras
+do relatório em `figuras/<nome>.png` (para o LaTeX) e `figuras/html/<nome>.html`
+(interativas). Cada figura responde a uma pergunta; a lista está em `FIGURAS`, no fim do
+script. Para só redesenhar, sem refazer o bootstrap: `--so-desenhar` (e `--so 03` para uma
+figura só).
+
+**Todos os resultados juntos**, com as figuras interativas, as tabelas e a interpretação de
+cada uma, estão em `notebooks/resultados.ipynb`: exploração dos dados (mapa, dados
+ausentes, série, distribuição, boxplots, extremos, Bland-Altman, sazonalidade, correlações e
+autocorrelação), desempenho, hipótese, skill score, limiares, sementes e tempos. O notebook
 `notebooks/diferenca_pareada.ipynb` explica e calcula o bootstrap pareado passo a passo.
+
+**Visual.** As figuras usam plotly, com paleta, fonte e tema definidos em `scripts/estilo.py`:
+cada método tem sempre a mesma cor e o mesmo marcador, e a paleta foi validada para
+daltonismo. A fonte é a Nunito (Google Fonts, licença OFL); sem ela instalada, o plotly usa
+a fonte do sistema. O PNG é gerado pelo `kaleido`, que usa o Google Chrome. Para instalar
+o que as figuras precisam no ambiente do benchmark:
+
+```bash
+uv pip install --python ../Benchmark/.venv/bin/python plotly kaleido
+```
 
 Sensibilidade à semente e custo computacional (grava `sementes.csv` e `tempos.csv`):
 
@@ -171,6 +189,25 @@ Sensibilidade à semente e custo computacional (grava `sementes.csv` e `tempos.c
 O `gbm_previsao` padrão não sorteia nada no treino e não depende da semente. O script
 confirma isso e treina uma variante com subamostragem (80% das amostras e das variáveis por
 árvore, opções `bagging_fraction` e `feature_fraction` do `GBM`) com 10 sementes.
+
+### Sensibilidade e ablação
+
+Duas rodadas a mais, com as mesmas fontes do experimento principal, e um script que calcula
+as diferenças pareadas (IC 95% por bootstrap em blocos) e desenha as figuras 18 e 19:
+
+```bash
+# regressão móvel com janela de 6 e de 14 dias (n_context = 15)
+../Benchmark/.venv/bin/python scripts/rodar_media.py configs/benchmark_media_sp5_janela.yaml
+# linear e LightGBM completos e sem cada grupo de variáveis (opção sem=cams|erro|ontem|media|sazonal)
+../Benchmark/.venv/bin/python scripts/rodar_media.py configs/benchmark_media_sp5_ablacao.yaml
+# tabelas janela.csv e ablacao.csv e figuras 18_janela e 19_ablacao
+../Benchmark/.venv/bin/python scripts/sensibilidade.py
+```
+
+A rodada de janela tem menos dias de teste (583), porque exige 15 dias seguidos de contexto;
+a linear e o LightGBM da rodada principal são restritos a esses dias para a comparação. A
+config `benchmark_media_sp5_reanalise.yaml` compara a calibração da reanálise com a da
+previsão nos mesmos dias; ela não entra no relatório, porque as entradas são diferentes.
 
 Dados necessários: previsões em `../benchmark_cams_forecast/data`, reanálise em
 `../dados_benchmark/sisam` (com 2025) e observações em `../benchmark_pm2_5/data`.
@@ -191,10 +228,12 @@ src/pm25bench_calibracao/
 ├── avaliacao.py  # bootstrap pareado e tabela de diferenças
 ├── dom.py        # DOM e DOMPrevisao
 └── gbm.py        # GBM e GBMPrevisao (com importancias() por ganho)
-scripts/rodar_media.py, figuras.py
-figuras/                       # figuras do relatório
+scripts/rodar_media.py, figuras.py, estilo.py, sementes_tempos.py, sensibilidade.py
+dados/sp_municipio.geojson     # contorno do município (malha do IBGE), para o mapa
+figuras/                       # figuras do relatório (PNG) e figuras/html/ (interativas)
 tests/test_calibracao.py
 configs/benchmark_calibracao.yaml, benchmark_calibracao_sintetico.yaml
 configs/benchmark_media_sp5_previsao.yaml, benchmark_calibracao_previsao_sintetico.yaml
-notebooks/diferenca_pareada.ipynb
+configs/benchmark_media_sp5_janela.yaml, benchmark_media_sp5_ablacao.yaml, benchmark_media_sp5_reanalise.yaml
+notebooks/resultados.ipynb, diferenca_pareada.ipynb
 ```

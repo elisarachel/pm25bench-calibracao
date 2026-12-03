@@ -594,7 +594,7 @@ def fig_ausentes(d: Dados) -> go.Figure:
     titulo(
         fig,
         "Quais estações têm dados, e quando?",
-        "Dia válido: pelo menos 18 das 24 horas. ★ = estações da média: as únicas com pelo menos 79% de dias válidos em 2015–2021 e no teste.",
+        "Dia válido: pelo menos 18 das 24 horas. ★ = estações da média: as únicas com pelo menos 78% de dias válidos em 2015–2021 e no teste.",
     )
     # altura proporcional ao número de linhas
     fig.update_layout(width=1000, height=180 + 24 * len(rotulos), margin={"l": 230})

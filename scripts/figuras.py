@@ -1596,6 +1596,222 @@ def fig_skill(d: Dados) -> go.Figure:
     return fig
 
 
+#: Dias de emissão da figura da regressão móvel: setembro de 2024, em que um dia de
+#: queimadas (13/09) entra e sai da janela e muda a reta de um dia para o outro.
+DIAS_REGRESSAO = ["2024-09-18", "2024-09-19", "2024-09-20"]
+
+#: Posição do rótulo de cada ponto (dia/mês), para os pontos próximos não se sobreporem.
+POSICAO_ROTULO = {
+    "12/09": "middle right",
+    "13/09": "middle left",
+    "14/09": "middle right",
+    "15/09": "top left",
+    "16/09": "middle left",
+    "17/09": "top left",
+    "18/09": "bottom right",
+    "19/09": "middle right",
+}
+
+#: Posição dos rótulos do observado e do calibrado em cada dia de emissão (os dois ficam na
+#: mesma vertical e às vezes quase no mesmo ponto).
+POSICAO_DIA = {
+    "2024-09-18": ("middle right", "middle left"),
+    "2024-09-19": ("middle left", "bottom left"),
+    "2024-09-20": ("top right", "top left"),
+}
+
+
+def fig_regressao_movel(d: Dados, janela: int = 6) -> go.Figure:
+    """A reta da regressão móvel em três dias de emissão seguidos, com dados reais.
+
+    Em cada painel, os pontos são os ``janela`` dias antes da emissão t (x = previsão de
+    lead 0 do CAMS, y = média observada), a reta é a de mínimos quadrados nesses pontos e
+    a linha vertical é a previsão do CAMS emitida em t para o próprio dia t (lead 0). O
+    losango é o valor calibrado (a reta lida nessa previsão) e a estrela, o observado.
+    """
+    # tabela diária: previsão de lead 0 e observação
+    tab = d.diaria[["fc_pm2_5_l0", "obs"]]
+    # previsões calibradas do pacote, para conferir a conta da figura
+    pkg = d.pred[(d.pred["model"] == "dom_previsao") & (d.pred["lead"] == 0)].set_index(
+        "issue_date"
+    )["pred"]
+    # cor do método
+    cor = COR["dom_previsao"]
+    # um painel por dia de emissão
+    titulos = []
+    # dados de cada painel
+    paineis = []
+    # percorre os dias
+    for dia in DIAS_REGRESSAO:
+        # data de emissão
+        t = pd.Timestamp(dia)
+        # os dias t-janela ... t-1
+        w = tab.loc[t - pd.Timedelta(days=janela) : t - pd.Timedelta(days=1)].dropna()
+        # reta de mínimos quadrados (inclinação, intercepto)
+        b, a = np.polyfit(w["fc_pm2_5_l0"], w["obs"], 1)
+        # previsão do CAMS emitida em t para t
+        x_t = float(tab.loc[t, "fc_pm2_5_l0"])
+        # valor calibrado, truncado em zero como no modelo
+        y_cal = max(a + b * x_t, 0.0)
+        # a conta da figura tem de reproduzir a previsão do pacote
+        assert abs(y_cal - float(pkg.loc[t])) < 0.05, (dia, y_cal, pkg.loc[t])
+        # guarda o painel
+        paineis.append((t, w, a, b, x_t, y_cal, float(tab.loc[t, "obs"])))
+        # título do painel: data e equação da reta
+        sinal = "+" if a >= 0 else "−"
+        titulos.append(
+            f"<b>emissão em {t:%d/%m/%Y}</b><br>reta: y = {b:.2f}·x {sinal} {abs(a):.1f}".replace(
+                ".", ","
+            )
+        )
+    # figura com três painéis lado a lado, mesmo eixo y
+    fig = make_subplots(
+        rows=1, cols=3, shared_yaxes=True, subplot_titles=titulos, horizontal_spacing=0.04
+    )
+    # limite do eixo x comum
+    x_max = 50.0
+    # percorre os painéis
+    for i, (t, w, a, b, x_t, y_cal, y_obs) in enumerate(paineis, start=1):
+        # posições dos rótulos do observado e do calibrado
+        pos_obs, pos_cal = POSICAO_DIA[f"{t:%Y-%m-%d}"]
+        # só a primeira coluna entra na legenda
+        leg = i == 1
+        # rótulos dia/mês dos pontos
+        rot = [f"{x:%d/%m}" for x in w.index]
+        # trecho da reta dentro do intervalo dos pontos (ajuste) ...
+        x0, x1 = float(w["fc_pm2_5_l0"].min()), float(w["fc_pm2_5_l0"].max())
+        # ... desenhado cheio
+        fig.add_trace(
+            go.Scatter(
+                x=[x0, x1],
+                y=[a + b * x0, a + b * x1],
+                mode="lines",
+                line={"color": cor, "width": 2.5},
+                name="reta ajustada nos 6 dias",
+                legendgroup="reta",
+                showlegend=leg,
+                hoverinfo="skip",
+            ),
+            row=1,
+            col=i,
+        )
+        # extrapolação até a previsão do dia, tracejada
+        x_fim = max(x_t, x1)
+        fig.add_trace(
+            go.Scatter(
+                x=[x1, x_fim],
+                y=[a + b * x1, a + b * x_fim],
+                mode="lines",
+                line={"color": cor, "width": 2, "dash": "dot"},
+                name="reta fora dos pontos (extrapolação)",
+                legendgroup="extra",
+                showlegend=leg,
+                hoverinfo="skip",
+            ),
+            row=1,
+            col=i,
+        )
+        # previsão do CAMS do dia: linha vertical
+        fig.add_vline(
+            x=x_t, line={"color": APAGADO, "width": 1, "dash": "dash"}, row=1, col=i
+        )
+        # rótulo da linha vertical, no topo do painel
+        fig.add_annotation(
+            x=x_t,
+            y=128,
+            text=f"CAMS do dia: {x_t:.1f}".replace(".", ","),
+            showarrow=False,
+            xanchor="right",
+            yanchor="top",
+            xshift=-4,
+            font={"size": 11, "color": TINTA2},
+            row=1,
+            col=i,
+        )
+        # pontos da janela
+        fig.add_trace(
+            go.Scatter(
+                x=w["fc_pm2_5_l0"],
+                y=w["obs"],
+                mode="markers+text",
+                text=rot,
+                textposition=[POSICAO_ROTULO.get(r, "top center") for r in rot],
+                textfont={"size": 11, "color": TINTA2},
+                marker={"size": 11, "color": cor, "line": {"color": FUNDO, "width": 2}},
+                name="dias da janela (CAMS × observado)",
+                legendgroup="pontos",
+                showlegend=leg,
+                hovertemplate="%{text}<br>CAMS: %{x:.1f}<br>observado: %{y:.1f}<extra></extra>",
+            ),
+            row=1,
+            col=i,
+        )
+        # valor observado no dia t
+        fig.add_trace(
+            go.Scatter(
+                x=[x_t],
+                y=[y_obs],
+                mode="markers+text",
+                text=[f"observado {y_obs:.0f}"],
+                textposition=pos_obs,
+                textfont={"size": 11, "color": TINTA},
+                marker={
+                    "symbol": "star",
+                    "size": 15,
+                    "color": TINTA,
+                    "line": {"color": FUNDO, "width": 1.5},
+                },
+                name="observado no dia",
+                legendgroup="obs",
+                showlegend=leg,
+                hovertemplate="observado: %{y:.1f}<extra></extra>",
+            ),
+            row=1,
+            col=i,
+        )
+        # valor calibrado
+        fig.add_trace(
+            go.Scatter(
+                x=[x_t],
+                y=[y_cal],
+                mode="markers+text",
+                text=[f"calibrado {y_cal:.0f}"],
+                textposition=pos_cal,
+                textfont={"size": 11, "color": TINTA},
+                marker={
+                    "symbol": "diamond",
+                    "size": 14,
+                    "color": cor,
+                    "line": {"color": TINTA, "width": 1.5},
+                },
+                name="previsão calibrada",
+                legendgroup="cal",
+                showlegend=leg,
+                hovertemplate="calibrado: %{y:.1f}<extra></extra>",
+            ),
+            row=1,
+            col=i,
+        )
+        # eixo x do painel
+        fig.update_xaxes(
+            range=[0, x_max], title_text="previsão do CAMS, lead 0 (µg/m³)", row=1, col=i
+        )
+    # eixo y comum
+    fig.update_yaxes(range=[0, 130], title_text="MP2,5 observado (µg/m³)", row=1, col=1)
+    # títulos
+    titulo(
+        fig,
+        "Como a reta da regressão móvel muda de um dia para o outro?",
+        "Média das 5 estações, setembro de 2024. Cada ponto é um dos 6 dias antes da emissão; "
+        "a reta é lida na previsão do CAMS do dia (linha tracejada).",
+    )
+    # legenda abaixo e tamanho
+    legenda_embaixo(fig, y=-0.2)
+    fig.update_layout(width=1300, height=600, margin={"t": 150, "b": 120})
+    # pronto
+    return fig
+
+
 def fig_extremos(d: Dados, lead: int = 1) -> go.Figure:
     """Previsto contra observado (dias acima do P90 em destaque), um painel por método."""
     # previsões do lead
@@ -1963,6 +2179,8 @@ FIGURAS: list[tuple[str, Callable[[Dados], go.Figure]]] = [
     ("16_diagrama_desempenho", fig_diagrama_desempenho),
     # série do teste
     ("17_serie_teste", fig_serie_teste),
+    # a reta da regressão móvel em três dias seguidos (as 18 e 19 vêm do sensibilidade.py)
+    ("20_regressao_movel", fig_regressao_movel),
 ]
 
 

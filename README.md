@@ -1,16 +1,71 @@
 # pm25bench-calibracao
 
-Plugin do [pm25bench](https://github.com/GabrielDSAlves/Benchmark) com dois modelos de
-calibração da reanálise do SISAM para o MP2,5 diário da estação CETESB 73 (Congonhas):
+Código do trabalho final da disciplina CAP-408 (INPE), *Avaliação da calibração da previsão
+de MP2,5 do CAMS para São Paulo: comparação entre LightGBM e modelo linear*.
+
+O trabalho compara três métodos de calibração da **previsão global do CAMS** (rodada das
+00 UTC, leads de 0 a 3 dias) contra a **média diária de 5 estações CETESB** do município de
+São Paulo, com treino em 2015–2021, validação em 2022 e teste em 2023–2025:
+
+| modelo | nome nos resultados | ideia |
+|---|---|---|
+| regressão móvel | `dom_previsao` | reta `obs = a + b·CAMS` ajustada a cada dia nos 6 dias anteriores, adaptada do método operacional do SISAM (Monteiro et al., 2013) |
+| regressão linear | `linear_previsao` | regressão ridge por lead, treinada uma vez no período histórico |
+| LightGBM | `gbm_previsao` | gradient boosting de árvores por lead, com as mesmas variáveis da regressão linear |
+
+Os métodos são *plugins* do [pm25bench](https://github.com/GabrielDSAlves/Benchmark), o
+benchmark da turma, e não alteram o código dele: entram pelo grupo de entry points
+`pm25bench.models` e são avaliados com os mesmos cortes, métricas e referências
+(persistência, climatologia e CAMS bruto). O experimento principal está descrito em
+[Calibração da previsão do CAMS](#calibração-da-previsão-do-cams).
+
+## Reprodução do zero
+
+O experimento usa quatro repositórios públicos, clonados lado a lado na mesma pasta:
+
+| pasta | repositório | conteúdo |
+|---|---|---|
+| `Benchmark/` | [elisarachel/benchmark](https://github.com/elisarachel/benchmark/tree/feat/previsao-cams-opcional), ramo `feat/previsao-cams-opcional` | o pm25bench com a trilha opcional de previsão do CAMS (ainda não incorporada ao [repositório original](https://github.com/GabrielDSAlves/Benchmark)) |
+| `pm25bench-calibracao/` | este repositório | modelos, configurações, resultados, figuras e notebooks |
+| `benchmark_cams_forecast/` | [elisarachel/benchmark_cams_forecast](https://github.com/elisarachel/benchmark_cams_forecast) | download (API do ADS) e preparo da previsão do CAMS; as séries diárias já processadas estão em `data/media_sp5/` |
+| `benchmark_pm2_5/` | [elisarachel/benchmark_pm2_5](https://github.com/elisarachel/benchmark_pm2_5) | observações horárias de MP2,5 das estações CETESB |
+
+```bash
+git clone -b feat/previsao-cams-opcional https://github.com/elisarachel/benchmark.git Benchmark
+git clone https://github.com/elisarachel/pm25bench-calibracao.git
+git clone https://github.com/elisarachel/benchmark_cams_forecast.git
+git clone https://github.com/elisarachel/benchmark_pm2_5.git
+
+cd Benchmark && uv sync
+uv pip install --python .venv/bin/python -e ../pm25bench-calibracao
+cd ../pm25bench-calibracao
+../Benchmark/.venv/bin/python scripts/rodar_media.py configs/benchmark_media_sp5_previsao.yaml
+../Benchmark/.venv/bin/python scripts/figuras.py configs/benchmark_media_sp5_previsao.yaml
+```
+
+Os resultados vão para `results_media_sp5_previsao/` (com `metadata.json`, que registra a
+versão do benchmark, a configuração e o *hash* SHA-256 dos dados) e as figuras para
+`figuras/`. Os resultados de referência já estão versionados nessa pasta, para comparação.
+
+**Fontes dos dados.**
+
+- Previsão: *CAMS global atmospheric composition forecasts*, Atmosphere Data Store,
+  DOI [10.24381/04a0b097](https://doi.org/10.24381/04a0b097). Para baixar de novo, é preciso
+  uma conta no ADS; o procedimento está no README do `benchmark_cams_forecast`.
+- Observações: CETESB, sistema [QualAr](https://qualar.cetesb.sp.gov.br/).
+- A reanálise do SISAM (`../dados_benchmark/sisam`) só é usada pelas configs de reanálise
+  e não entra nos resultados do relatório.
+
+## Primeira versão: calibração da reanálise
+
+Antes do experimento com a previsão, o plugin calibrava a reanálise do SISAM na estação 73
+(Congonhas), no protocolo padrão do benchmark. Esses modelos continuam disponíveis:
 
 | modelo | nome nos resultados | ideia |
 |---|---|---|
 | `DOM` | `dom` | correção linear local `obs = a + b·rea`, ajustada a cada dia nos dias anteriores do contexto (Monteiro et al., 2013) |
 | `GBM` | `gbm` | gradient boosting de árvores (LightGBM) com as mesmas entradas da `linear_regression` do benchmark |
 | `GBM(variaveis="estendidas")` | `gbm_estendidas` | o mesmo GBM com defasagens da observação e o viés recente da reanálise |
-
-O plugin não altera nada no benchmark: os modelos entram pelo grupo de entry points
-`pm25bench.models`, e a configuração usa os mesmos dados, cortes e métricas do contrato v0.1.
 
 ## Instalação
 
@@ -158,11 +213,12 @@ O `pm25bench run` trabalha com uma estação só, então este experimento roda p
 O primeiro grava `results_media_sp5_previsao/`. O segundo grava, na mesma pasta, os dados
 das figuras e as tabelas `diferenca_pareada.csv` (bootstrap pareado), `skill.csv` (MSESS
 contra a climatologia e o CAMS bruto, com IC) e `metricas_categoricas.csv` (POD, FAR, CSI,
-ETS, viés de frequência e acurácia nos limiares 15, 25 e 50 µg/m³), e desenha as 17 figuras
+ETS, viés de frequência e acurácia nos limiares 15, 25 e 50 µg/m³), e desenha as figuras
 do relatório em `figuras/<nome>.png` (para o LaTeX) e `figuras/html/<nome>.html`
 (interativas). Cada figura responde a uma pergunta; a lista está em `FIGURAS`, no fim do
 script. Para só redesenhar, sem refazer o bootstrap: `--so-desenhar` (e `--so 03` para uma
-figura só).
+figura só). A figura 20 ilustra a regressão móvel com dados reais: as retas ajustadas em três
+dias de emissão do episódio de setembro de 2024 e o valor calibrado em cada um.
 
 **Todos os resultados juntos**, com as figuras interativas, as tabelas e a interpretação de
 cada uma, estão em `notebooks/resultados.ipynb`: exploração dos dados (mapa, dados
